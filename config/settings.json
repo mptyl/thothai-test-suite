@@ -1,5 +1,5 @@
 {
-    "base_url": "http://localhost:8000",
+    "base_url": "http://localhost:8040",
     "storage_state_path": "state.json",
-    "default_timeout": 30000
+    "default_timeout": 10000
 }

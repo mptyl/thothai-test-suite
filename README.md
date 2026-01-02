@@ -32,13 +32,21 @@ Puoi eseguire i test utilizzando lo script wrapper incluso o direttamente tramit
 python run_tests.py
 ```
 
+Lo script wrapper esegue il **test di gestione colonne** (`test_columns.py`), che è il primo test della suite generale.
+
 ### Usare direttamente uv
 
 ```bash
+# Esegui il test delle colonne (primo test della suite)
+uv run pytest tests/test_columns.py -v --html=report.html
+
+# Esegui tutti i test disponibili
 uv run pytest tests/ -v --html=report.html
+
+# Esegui test specifici
+uv run pytest tests/test_workflows.py -v
 ```
 
-Questo comando eseguirà tutti i test nella cartella `tests/`, mostrando un output verboso e generando un report HTML in `report.html`.
 
 ## Scrivere Nuovi Test
 
@@ -85,13 +93,13 @@ Puoi usare codegen per generare rapidamente bozze di test o per trovare selettor
 **Comando base:**
 
 ```bash
-uv run playwright codegen <url_target>
+uv run playwright codegen --load-storage=state.json <url_target>
 ```
 
 **Esempio:**
 
 ```bash
-uv run playwright codegen http://localhost:8040
+uv run playwright codegen --load-storage=state.json http://localhost:8040
 ```
 
 Si aprirà un browser. Ogni clic o digitazione verrà registrato in una finestra separata che mostra il codice Python generato.

@@ -22,13 +22,19 @@ def secrets():
 def scenarios_data():
     return load_json("data/scenarios.json")
 
-def perform_login(browser, base_url, secrets, storage_path):
+def perform_login(browser, base_url, secrets, storage_path, timeout=10000):
     """
     Performs the actual login via UI and saves the state.
     ADAPT THIS FUNCTION to match your specific app's login form.
     """
-    page = browser.new_page()
-    page.goto(f"{base_url}/login")
+    context = browser.new_context(base_url=base_url)
+    context.set_default_timeout(timeout)
+    context.set_default_navigation_timeout(timeout)
+    page = context.new_page()
+    # Navigate to login with next=/ parameter to redirect to home page after login
+    page.goto("/accounts/login/?next=/")
+    page.screenshot(path="screenshots/01_login_page.png")
+    print("[Login] Screenshot: 01_login_page.png")
     
     # --- ADJUST SELECTORS HERE BASED ON YOUR APP ---
     # Example generic selectors:
@@ -38,30 +44,39 @@ def perform_login(browser, base_url, secrets, storage_path):
     # Debug print
     print(f"\n[Login] Logging in as {username}...")
 
-    # Fill form (Update these selectors after inspecting your app)
-    # Using generic guesses for now
-    try:
-        page.get_by_label("Username").fill(username)
-        page.get_by_label("Password").fill(password)
-        page.get_by_role("button", name="Log in").click()
-    except Exception as e:
-        # Fallback if labels don't match, try common placeholders or names
-        print(f"[Login] Standard selectors failed, trying generic inputs. Error: {e}")
-        page.locator("input[name='username']").fill(username)
-        page.locator("input[name='password']").fill(password)
-        page.locator("button[type='submit']").click()
+    # Fill form with correct selectors for the Django login page
+    page.get_by_role("textbox", name="Username").fill(username)
+    page.get_by_role("textbox", name="Password").fill(password)
+    page.screenshot(path="screenshots/02_form_filled.png")
+    print("[Login] Screenshot: 02_form_filled.png")
+    
+    page.get_by_role("button", name="Log In").click()
+    page.screenshot(path="screenshots/03_after_click.png")
+    print("[Login] Screenshot: 03_after_click.png")
 
-    # Wait for navigation or a specific element that confirms login
-    # e.g., wait for the dashboard URL or a logout button
-    try:
-        page.wait_for_url("**/dashboard", timeout=5000)
-    except:
-        print("[Login] Warning: Did not reach /dashboard, assuming login might still be successful or redirected elsewhere.")
+    # Wait for navigation away from login page
+    # Give it a moment to redirect after clicking login
+    page.wait_for_load_state("networkidle")
+    page.screenshot(path="screenshots/04_after_redirect.png")
+    print("[Login] Screenshot: 04_after_redirect.png")
+    
+    # Verify we're no longer on the login page
+    current_url = page.url
+    if "login" in current_url.lower():
+        print(f"[Login] ⚠ Warning: Still on login page after submit. URL: {current_url}")
+        print("[Login] This might indicate login failed or credentials are incorrect.")
+        page.screenshot(path="screenshots/04_login_failed.png")
+    else:
+        print(f"[Login] ✓ Login successful! Redirected to: {current_url}")
+    
+    # No need to navigate manually anymore - Django should redirect to / thanks to next parameter
+    page.screenshot(path="screenshots/04_final_page.png")
+    print("[Login] Screenshot: 04_final_page.png")
         
-    context = page.context
     context.storage_state(path=storage_path)
     print(f"[Login] Saved storage state to {storage_path}")
     page.close()
+    context.close()
 
 @pytest.fixture(scope="session")
 def auth_context(browser, config, secrets):
@@ -75,24 +90,45 @@ def auth_context(browser, config, secrets):
     base_url = config.get("base_url")
 
     # 1. Check if state exists
+    timeout = config.get("default_timeout", 10000)
     if not os.path.exists(storage_path):
         print("\n[Auth] No state file found. Logging in...")
-        perform_login(browser, base_url, secrets, storage_path)
+        perform_login(browser, base_url, secrets, storage_path, timeout)
     
-    # 2. Load context
-    context = browser.new_context(storage_state=storage_path)
+    # 2. Load context with timeout settings
+    context = browser.new_context(
+        storage_state=storage_path,
+        base_url=base_url
+    )
+    context.set_default_timeout(timeout)
+    context.set_default_navigation_timeout(timeout)
     
-    # 3. Simple Validation (Optional but recommended)
-    # Try to go to a protected page, if redirected to login, the state is stale.
-    # For now, we assume if it exists it's valid, or we can add a check here.
-    # page = context.new_page()
-    # page.goto(base_url)
-    # if "login" in page.url:
-    #     print("[Auth] State expired. Re-logging...")
-    #     context.close()
-    #     perform_login(browser, base_url, secrets, storage_path)
-    #     context = browser.new_context(storage_state=storage_path)
-    # page.close()
+    # 3. Validate that the session is still active
+    # Try to access the home page - if redirected to login, the session has expired
+    print("[Auth] Validating session state...")
+    page = context.new_page()
+    page.goto("/")
+    
+    # Check if we got redirected to the login page
+    if "login" in page.url.lower():
+        print("[Auth] ⚠ Session expired. Re-authenticating...")
+        page.close()
+        context.close()
+        
+        # Re-login and save new state
+        perform_login(browser, base_url, secrets, storage_path, timeout)
+        
+        # Recreate context with fresh state
+        context = browser.new_context(
+            storage_state=storage_path,
+            base_url=base_url
+        )
+        context.set_default_timeout(timeout)
+        context.set_default_navigation_timeout(timeout)
+        print("[Auth] ✓ Session renewed successfully")
+    else:
+        print("[Auth] ✓ Session is valid")
+        page.close()
 
     yield context
     context.close()
