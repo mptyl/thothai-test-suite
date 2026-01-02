@@ -1,0 +1,12 @@
+[
+    {
+        "id": "scenario_example",
+        "description": "Example Scenario",
+        "url": "/example",
+        "inputs": {
+            "field_1": "value_1"
+        },
+        "expected_ui": "Success",
+        "shell_check": null
+    }
+]
